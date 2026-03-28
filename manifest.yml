@@ -1,10 +1,9 @@
 applications:
-  - name: oidc-test-no-sso-tile
+  - name: oidc-test-with-sso-tile
     memory: 128M
     buildpacks:
       - python_buildpack
+    services:
+      - sso-instance
     env:
-      OKTA_CLIENT_ID: 0oa1085au4nDEPZlj698
-      OKTA_CLIENT_SECRET: 9cKY1U1zw4EYcNZZKRFicrqDvLuHdd6ifzfDtDhnp48KPYtzkt6CBUdBVak8YHQO
-      OKTA_DOMAIN: integrator-3497773.okta.com
       APP_SECRET_KEY: some-random-string

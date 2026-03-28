@@ -10,15 +10,18 @@ from flask import Flask, redirect, request, session, url_for
 app = Flask(__name__)
 app.secret_key = os.environ.get("APP_SECRET_KEY", "dev-secret-change-me")
 
-# Okta configuration
-CLIENT_ID = os.environ["OKTA_CLIENT_ID"]
-CLIENT_SECRET = os.environ["OKTA_CLIENT_SECRET"]
-OKTA_DOMAIN = os.environ["OKTA_DOMAIN"]  # e.g. dev-12345.okta.com
+# Read SSO tile credentials from VCAP_SERVICES
+vcap_services = json.loads(os.environ.get("VCAP_SERVICES", "{}"))
+sso_credentials = vcap_services["p-identity"][0]["credentials"]
 
-ISSUER = f"https://{OKTA_DOMAIN}/oauth2/default"
-AUTH_ENDPOINT = f"{ISSUER}/v1/authorize"
-TOKEN_ENDPOINT = f"{ISSUER}/v1/token"
-JWKS_URI = f"{ISSUER}/v1/keys"
+CLIENT_ID = sso_credentials["client_id"]
+CLIENT_SECRET = sso_credentials["client_secret"]
+AUTH_DOMAIN = sso_credentials["auth_domain"]
+
+ISSUER = AUTH_DOMAIN.replace(".login.", ".uaa.") + "/oauth/token"
+AUTH_ENDPOINT = f"{AUTH_DOMAIN}/oauth/authorize"
+TOKEN_ENDPOINT = f"{AUTH_DOMAIN}/oauth/token"
+JWKS_URI = f"{AUTH_DOMAIN}/token_keys"
 
 
 @app.route("/")
@@ -26,7 +29,7 @@ def home():
     return """
     <h1>Hello!</h1>
     <p>This is a simple OIDC demo app.</p>
-    <a href="/login">Login with Okta</a>
+    <a href="/login">Login with SSO</a>
     """
 
 
@@ -40,7 +43,7 @@ def login():
     params = {
         "client_id": CLIENT_ID,
         "response_type": "code",
-        "scope": "openid profile email",
+        "scope": "openid",
         "redirect_uri": url_for("callback", _external=True, _scheme="https"),
         "state": state,
     }
@@ -54,9 +57,9 @@ def callback():
     if request.args.get("state") != session.pop("oauth_state", None):
         return "State mismatch — possible CSRF attack.", 403
 
-    # Check for errors from Okta
+    # Check for errors
     if "error" in request.args:
-        return f"Error from Okta: {request.args['error_description']}", 400
+        return f"Error from SSO: {request.args['error_description']}", 400
 
     # Exchange the authorization code for tokens
     code = request.args["code"]
@@ -89,7 +92,7 @@ def logged_in():
     if not id_token:
         return redirect(url_for("home"))
 
-    # Fetch Okta's public keys to verify the token signature
+    # Fetch UAA's public keys to verify the token signature
     jwks = requests.get(JWKS_URI).json()
 
     # Decode the JWT header to find the key ID
@@ -119,7 +122,7 @@ def logged_in():
     claims_json = json.dumps(claims, indent=2)
 
     return f"""
-    <h1>Congrats, you've authenticated with Okta!</h1>
+    <h1>Congrats, you've authenticated via SSO tile!</h1>
     <h2>Your ID Token Claims:</h2>
     <pre>{claims_json}</pre>
     <h2>Raw ID Token (JWT):</h2>

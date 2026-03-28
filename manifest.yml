@@ -6,4 +6,6 @@ applications:
     services:
       - sso-instance
     env:
+    # this set's FLask's secret key (app.py:11) whcih Flask needs to encrypt cookies
+    # without it flask can't store data in the user's session
       APP_SECRET_KEY: some-random-string
